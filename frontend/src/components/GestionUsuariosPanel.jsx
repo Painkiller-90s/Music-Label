@@ -62,7 +62,17 @@ function GestionUsuariosPanel() {
   }, []);
 
   useEffect(() => {
-    cargarUsuarios();
+    let cancelado = false;
+
+    Promise.resolve().then(() => {
+      if (!cancelado) {
+        void cargarUsuarios();
+      }
+    });
+
+    return () => {
+      cancelado = true;
+    };
   }, [cargarUsuarios]);
 
   const handleCrearUsuario = async (event) => {

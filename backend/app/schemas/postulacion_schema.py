@@ -183,6 +183,21 @@ class BandejaPostulacionResponse(BaseModel):
     estado: str
     created_at: datetime
 
+    # HU011 - Información de evaluación.
+    estado_evaluacion: Literal[
+        "evaluable",
+        "no_evaluable",
+        "sin_evaluacion",
+    ] = "sin_evaluacion"
+
+    score: float | None = None
+
+    nivel_riesgo: Literal[
+        "alto",
+        "medio",
+        "bajo",
+    ] | None = None
+
 
 class BandejaPostulacionesResponse(BaseModel):
     postulaciones: list[BandejaPostulacionResponse]

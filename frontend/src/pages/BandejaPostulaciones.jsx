@@ -12,7 +12,8 @@ function BandejaPostulaciones() {
     total: 0,
   });
 
-  const [generosSeleccionados, setGenerosSeleccionados] = useState([]);
+  const [generosSeleccionados, setGenerosSeleccionados] = useState([])
+  const [nivelRiesgoSeleccionado, setNivelRiesgoSeleccionado] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [recargar, setRecargar] = useState(0);
@@ -40,6 +41,11 @@ function BandejaPostulaciones() {
       generosSeleccionados.forEach((genero) => {
         params.append("generos", genero);
       });
+
+      // HU011: filtro por nivel de riesgo.
+      if (nivelRiesgoSeleccionado) {
+        params.append("nivel_riesgo", nivelRiesgoSeleccionado);
+      }
 
       try {
         const response = await api.get(
@@ -85,7 +91,7 @@ function BandejaPostulaciones() {
       activo = false;
     };
 
-  }, [generosSeleccionados, recargar]);
+  }, [generosSeleccionados, nivelRiesgoSeleccionado, recargar]);
 
   const cambiarGenero = (genero) => {
     setGenerosSeleccionados((actuales) => {
@@ -148,11 +154,38 @@ function BandejaPostulaciones() {
 
           <button
             type="button"
-            onClick={() => setGenerosSeleccionados([])}
-            disabled={generosSeleccionados.length === 0}
+            onClick={() => {
+              setGenerosSeleccionados([]);
+              setNivelRiesgoSeleccionado("");
+            }}
+            disabled={
+              generosSeleccionados.length === 0 &&
+              nivelRiesgoSeleccionado === ""
+            }
           >
             Limpiar filtros
           </button>
+        </div>
+        
+        <div className="bandeja-riesgo-filtro">
+
+          <label htmlFor="filtro-nivel-riesgo">
+            Nivel de riesgo
+          </label>
+
+          <select
+            id="filtro-nivel-riesgo"
+            value={nivelRiesgoSeleccionado}
+            onChange={(e) => setNivelRiesgoSeleccionado(e.target.value)}
+          >
+            <option value="">Todos los niveles</option>
+            <option value="alto">Riesgo alto</option>
+            <option value="medio">Riesgo medio</option>
+            <option value="bajo">Riesgo bajo</option>
+            <option value="no_evaluable">No evaluable</option>
+            <option value="sin_evaluacion">Sin evaluación</option>
+          </select>
+
         </div>
 
         <div className="bandeja-generos">
@@ -209,8 +242,9 @@ function BandejaPostulaciones() {
             <h3>No hay postulaciones</h3>
 
             <p>
-              {generosSeleccionados.length > 0
-                ? "No se encontraron postulaciones para los géneros seleccionados."
+              {generosSeleccionados.length > 0 ||
+              nivelRiesgoSeleccionado !== ""
+                ? "No se encontraron postulaciones para los filtros seleccionados."
                 : "Las postulaciones recibidas por tu sello aparecerán aquí."
               }
             </p>
@@ -245,6 +279,36 @@ function BandejaPostulaciones() {
                 <p className="bandeja-tipo">
                   {postulacion.tipo_proyecto}
                 </p>
+
+                {/* HU011: resultado de evaluación */}
+                <div className="bandeja-evaluacion">
+
+                  {postulacion.nivel_riesgo ? (
+                    <>
+                      <span
+                        className={`bandeja-riesgo-badge bandeja-riesgo-${postulacion.nivel_riesgo}`}
+                      >
+                        Riesgo {postulacion.nivel_riesgo}
+                      </span>
+
+                      {postulacion.score !== null &&
+                        postulacion.score !== undefined && (
+                          <span className="bandeja-score">
+                            Score: {Number(postulacion.score).toFixed(1)}
+                          </span>
+                        )}
+                    </>
+                  ) : postulacion.estado_evaluacion === "no_evaluable" ? (
+                    <span className="bandeja-evaluacion-estado bandeja-no-evaluable">
+                      No evaluable
+                    </span>
+                  ) : (
+                    <span className="bandeja-evaluacion-estado bandeja-sin-evaluacion">
+                      Sin evaluación
+                    </span>
+                  )}
+
+                </div>
 
                 <div className="bandeja-tags">
                   {postulacion.generos.map((genero) => (

@@ -308,3 +308,97 @@
     flex-wrap: wrap;
   }
 }
+
+
+/* =========================
+   HU011 - FILTRO DE RIESGO
+========================= */
+
+.bandeja-riesgo-filtro {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 280px;
+  margin-bottom: 20px;
+}
+
+.bandeja-riesgo-filtro label {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.bandeja-riesgo-filtro select {
+  width: 100%;
+  padding: 10px 12px;
+
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+
+  background: #171717;
+  color: var(--text);
+
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.bandeja-riesgo-filtro select:focus {
+  outline: 1px solid var(--red);
+}
+
+/* RESULTADO DE EVALUACIÓN */
+
+.bandeja-evaluacion {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.bandeja-riesgo-badge,
+.bandeja-evaluacion-estado {
+  padding: 6px 10px;
+  border-radius: 6px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+
+/* Riesgo alto */
+
+.bandeja-riesgo-alto {
+  background: rgba(220, 53, 69, 0.14);
+  color: #ef777f;
+  border: 1px solid rgba(220, 53, 69, 0.3);
+}
+
+/* Riesgo medio */
+
+.bandeja-riesgo-medio {
+  background: rgba(255, 193, 7, 0.12);
+  color: #e8bd52;
+  border: 1px solid rgba(255, 193, 7, 0.3);
+}
+
+/* Riesgo bajo */
+
+.bandeja-riesgo-bajo {
+  background: rgba(40, 167, 69, 0.12);
+  color: #65c985;
+  border: 1px solid rgba(40, 167, 69, 0.3);
+}
+
+/* Estados sin clasificación */
+
+.bandeja-evaluacion-estado {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--muted);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.bandeja-score {
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 600;
+}

@@ -17,7 +17,7 @@ FECHA = datetime(2026, 11, 7, tzinfo=timezone.utc)
 
 def crear_postulacion(nombre, generos):
     return {
-        "_id": ObjectId(POSTULACION_ID),
+        "_id": ObjectId(),
         "sello_id": "sello_01",
         "press_kit": {
             "nombre_artistico": nombre,
@@ -31,19 +31,58 @@ def crear_postulacion(nombre, generos):
     }
 
 
-def crear_database_simulada(postulaciones):
-    cursor = Mock()
-    cursor.sort.return_value = cursor
-    cursor.to_list = AsyncMock(return_value=postulaciones)
+def crear_evaluacion(
+    postulacion,
+    estado="evaluable",
+    score=None,
+    nivel_riesgo=None,
+):
+    viabilidad = {
+        "estado": estado,
+        "score": score,
+        "nivel_riesgo": nivel_riesgo,
+    }
 
-    coleccion = SimpleNamespace(
-        find=Mock(return_value=cursor)
+    return {
+        "postulacion_id": str(postulacion["_id"]),
+        "sello_id": "sello_01",
+        "fecha_generacion": FECHA,
+        "estado": estado,
+        "viabilidad": viabilidad,
+    }
+
+
+def crear_database_simulada(postulaciones, evaluaciones=None):
+
+    cursor_postulaciones = Mock()
+    cursor_postulaciones.sort.return_value = cursor_postulaciones
+    cursor_postulaciones.to_list = AsyncMock(
+        return_value=postulaciones
+    )
+
+    cursor_evaluaciones = Mock()
+    cursor_evaluaciones.sort.return_value = cursor_evaluaciones
+    cursor_evaluaciones.to_list = AsyncMock(
+        return_value=evaluaciones or []
+    )
+
+    coleccion_postulaciones = SimpleNamespace(
+        find=Mock(return_value=cursor_postulaciones)
+    )
+
+    coleccion_evaluaciones = SimpleNamespace(
+        find=Mock(return_value=cursor_evaluaciones)
+    )
+
+    database_simulada = SimpleNamespace(
+        postulaciones=coleccion_postulaciones,
+        evaluaciones=coleccion_evaluaciones,
     )
 
     return (
-        SimpleNamespace(postulaciones=coleccion),
-        coleccion,
-        cursor,
+        database_simulada,
+        coleccion_postulaciones,
+        cursor_postulaciones,
     )
 
 
@@ -215,6 +254,152 @@ class TestHU011PostulacionesRoute(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(contexto.exception.status_code, 422)
         coleccion.find.assert_not_called()
+
+    async def test_filtrar_nivel_riesgo_alto(self):
+
+        documentos = [
+            crear_postulacion("Artista A", ["Rock"]),
+            crear_postulacion("Artista B", ["Metal"]),
+        ]
+
+        evaluaciones = [
+            crear_evaluacion(
+                documentos[0],
+                score=35,
+                nivel_riesgo="alto",
+            ),
+            crear_evaluacion(
+                documentos[1],
+                score=85,
+                nivel_riesgo="bajo",
+            ),
+        ]
+
+        base, _, _ = crear_database_simulada(
+            documentos,
+            evaluaciones,
+        )
+
+        with (
+            patch.object(postulacion_route, "database", base),
+            patch.object(
+                postulacion_route,
+                "obtener_generos_sello",
+                new=AsyncMock(return_value=["Metal", "Rock"]),
+            ),
+        ):
+            respuesta = await postulacion_route.listar_bandeja_postulaciones(
+                generos=None,
+                nivel_riesgo="alto",
+                current_user={
+                    "role": "ar",
+                    "label_id": "sello_01",
+                },
+            )
+
+        self.assertEqual(respuesta["total"], 1)
+
+        self.assertEqual(
+            respuesta["postulaciones"][0]["nombre_artistico"],
+            "Artista A",
+        )
+
+        self.assertEqual(
+            respuesta["postulaciones"][0]["nivel_riesgo"],
+            "alto",
+        )
+
+    async def test_filtrar_no_evaluable(self):
+
+        documentos = [
+            crear_postulacion("Artista A", ["Rock"]),
+            crear_postulacion("Artista B", ["Metal"]),
+        ]
+
+        evaluaciones = [
+            crear_evaluacion(
+                documentos[0],
+                estado="no_evaluable",
+            ),
+            crear_evaluacion(
+                documentos[1],
+                score=80,
+                nivel_riesgo="bajo",
+            ),
+        ]
+
+        base, _, _ = crear_database_simulada(
+            documentos,
+            evaluaciones,
+        )
+
+        with (
+            patch.object(postulacion_route, "database", base),
+            patch.object(
+                postulacion_route,
+                "obtener_generos_sello",
+                new=AsyncMock(return_value=["Metal", "Rock"]),
+            ),
+        ):
+            respuesta = await postulacion_route.listar_bandeja_postulaciones(
+                generos=None,
+                nivel_riesgo="no_evaluable",
+                current_user={
+                    "role": "ar",
+                    "label_id": "sello_01",
+                },
+            )
+
+        self.assertEqual(respuesta["total"], 1)
+
+        self.assertEqual(
+            respuesta["postulaciones"][0]["estado_evaluacion"],
+            "no_evaluable",
+        )
+
+    async def test_filtrar_sin_evaluacion(self):
+
+        documentos = [
+            crear_postulacion("Artista A", ["Rock"]),
+            crear_postulacion("Artista B", ["Metal"]),
+        ]
+
+        evaluaciones = [
+            crear_evaluacion(
+                documentos[0],
+                score=85,
+                nivel_riesgo="bajo",
+            ),
+        ]
+
+        base, _, _ = crear_database_simulada(
+            documentos,
+            evaluaciones,
+        )
+
+        with (
+            patch.object(postulacion_route, "database", base),
+            patch.object(
+                postulacion_route,
+                "obtener_generos_sello",
+                new=AsyncMock(return_value=["Metal", "Rock"]),
+            ),
+        ):
+            respuesta = await postulacion_route.listar_bandeja_postulaciones(
+                generos=None,
+                nivel_riesgo="sin_evaluacion",
+                current_user={
+                    "role": "ar",
+                    "label_id": "sello_01",
+                },
+            )
+
+        self.assertEqual(respuesta["total"], 1)
+
+        self.assertEqual(
+            respuesta["postulaciones"][0]["nombre_artistico"],
+            "Artista B",
+        )
 
 
 if __name__ == "__main__":

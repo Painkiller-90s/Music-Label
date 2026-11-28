@@ -1,7 +1,7 @@
 import asyncio
 import re
 import jwt
-from typing import Annotated
+from typing import Annotated, Literal
 
 
 from bson import ObjectId
@@ -416,6 +416,16 @@ async def crear_postulacion(
 )
 async def listar_bandeja_postulaciones(
     generos: list[str] | None = Query(default=None),
+    nivel_riesgo: Annotated[
+        Literal[
+            "alto",
+            "medio",
+            "bajo",
+            "no_evaluable",
+            "sin_evaluacion",
+        ] | None,
+        Query()
+    ] = None,
     current_user: dict = Depends(get_current_user),
 ):
     # Solo los evaluadores A&R pueden consultar la bandeja.
@@ -455,20 +465,121 @@ async def listar_bandeja_postulaciones(
             "$in": generos_filtrados,
         }
 
+    # Recuperar postulaciones del sello.
     cursor = database.postulaciones.find(filtro).sort(
         "created_at",
         -1,
     )
 
     documentos = await cursor.to_list(length=None)
+
     generos_disponibles = await obtener_generos_sello(sello_id)
 
+    # =========================================
+    # HU011 - RECUPERAR ÚLTIMA EVALUACIÓN
+    # =========================================
+
+    evaluaciones_por_postulacion = {}
+
+    if documentos:
+
+        ids_postulaciones = [
+            str(documento["_id"])
+            for documento in documentos
+        ]
+
+        cursor_evaluaciones = database.evaluaciones.find({
+            "sello_id": sello_id,
+            "postulacion_id": {
+                "$in": ids_postulaciones,
+            },
+        }).sort(
+            "fecha_generacion",
+            -1,
+        )
+
+        reportes = await cursor_evaluaciones.to_list(
+            length=None
+        )
+
+        # Los reportes vienen ordenados desde el más reciente.
+        # Solo conservamos la última evaluación de cada postulación.
+
+        for reporte in reportes:
+
+            postulacion_id = str(
+                reporte.get("postulacion_id", "")
+            )
+
+            if (
+                not postulacion_id
+                or postulacion_id in evaluaciones_por_postulacion
+            ):
+                continue
+
+            viabilidad = reporte.get("viabilidad") or {}
+
+            estado_evaluacion = (
+                viabilidad.get("estado")
+                or reporte.get("estado")
+            )
+
+            nivel = viabilidad.get("nivel_riesgo")
+
+            if (
+                estado_evaluacion == "evaluable"
+                and nivel in {"alto", "medio", "bajo"}
+            ):
+                evaluaciones_por_postulacion[postulacion_id] = {
+                    "estado_evaluacion": "evaluable",
+                    "score": viabilidad.get("score"),
+                    "nivel_riesgo": nivel,
+                }
+
+            else:
+                evaluaciones_por_postulacion[postulacion_id] = {
+                    "estado_evaluacion": "no_evaluable",
+                    "score": None,
+                    "nivel_riesgo": None,
+                }
+
+    # =========================================
+    # HU011 - CONSTRUIR RESULTADOS
+    # =========================================
+
     postulaciones = []
+
     for documento in documentos:
+
         press_kit = documento.get("press_kit") or {}
 
+        postulacion_id = str(documento["_id"])
+
+        evaluacion = evaluaciones_por_postulacion.get(
+            postulacion_id,
+            {
+                "estado_evaluacion": "sin_evaluacion",
+                "score": None,
+                "nivel_riesgo": None,
+            },
+        )
+
+        # Aplicar filtro por nivel de riesgo.
+
+        if nivel_riesgo:
+
+            if nivel_riesgo in {"alto", "medio", "bajo"}:
+
+                if evaluacion["nivel_riesgo"] != nivel_riesgo:
+                    continue
+
+            elif (
+                evaluacion["estado_evaluacion"] != nivel_riesgo
+            ):
+                continue
+
         postulaciones.append({
-            "id": str(documento["_id"]),
+            "id": postulacion_id,
             "nombre_artistico": press_kit["nombre_artistico"],
             "pais": press_kit["pais"],
             "ciudad": press_kit.get("ciudad"),
@@ -476,6 +587,11 @@ async def listar_bandeja_postulaciones(
             "generos": press_kit.get("generos", []),
             "estado": documento["estado"],
             "created_at": documento["created_at"],
+
+            # Información de evaluación.
+            "estado_evaluacion": evaluacion["estado_evaluacion"],
+            "score": evaluacion["score"],
+            "nivel_riesgo": evaluacion["nivel_riesgo"],
         })
 
     return {
